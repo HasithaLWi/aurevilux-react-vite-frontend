@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   Heart,
@@ -13,6 +13,8 @@ import {
   RefreshCw,
   Search,
   Check,
+  Sparkles,
+  Award,
 } from "lucide-react";
 import type { Product, Category, Brand } from "../../types";
 import {
@@ -23,37 +25,93 @@ import { CategoryService } from "../../services/category.service";
 import { BrandService } from "../../services/brand.service";
 import { useApp } from "../../context/AppContext";
 
+interface ParsedShopParams {
+  department: string;
+  category: string;
+  brand: string;
+  search: string;
+  isNewArrival: boolean;
+  isBestSeller: boolean;
+}
+
+function parseShopParams(sp: URLSearchParams): ParsedShopParams {
+  let category = (sp.get("category") || sp.get("subcategory") || "").trim();
+  let department = (sp.get("department") || "").trim().toUpperCase();
+  let isNewArrival = sp.get("isNewArrival") === "true";
+  let isBestSeller = sp.get("isBestSeller") === "true";
+  const brand = (sp.get("brand") || "").trim();
+  const search = (sp.get("search") || "").trim();
+
+  const lowerCat = category.toLowerCase();
+  if (lowerCat === "new-arrivals" || lowerCat === "new-in") {
+    isNewArrival = true;
+    category = "";
+  } else if (lowerCat === "best-sellers" || lowerCat === "bestsellers") {
+    isBestSeller = true;
+    category = "";
+  } else if (["women", "men", "accessories"].includes(lowerCat)) {
+    if (!department) department = lowerCat.toUpperCase();
+    category = "";
+  } else if (lowerCat === "all") {
+    category = "";
+  } else {
+    category = lowerCat;
+  }
+
+  return {
+    department: department === "ALL" ? "" : department,
+    category,
+    brand: brand.toLowerCase() === "all" ? "" : brand,
+    search,
+    isNewArrival,
+    isBestSeller,
+  };
+}
+
+function mapPriceRangeToParams(range: string): {
+  minPrice?: number;
+  maxPrice?: number;
+} {
+  if (range === "under-500") return { maxPrice: 499.99 };
+  if (range === "500-1000") return { minPrice: 500, maxPrice: 1000 };
+  if (range === "over-1000") return { minPrice: 1000.01 };
+  return {};
+}
+
 const Shop: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { addToCart, toggleWishlist, isInWishlist } = useApp();
   const catalogTopRef = useRef<HTMLDivElement>(null);
 
-  // Search input state (prominent top search bar)
-  const [searchTerm, setSearchTerm] = useState<string>(
-    searchParams.get("search") || "",
-  );
+  const initialParsed = parseShopParams(searchParams);
+
+  // Search input state (controlled text box; active query synced to URL `search` param)
+  const [searchTerm, setSearchTerm] = useState<string>(initialParsed.search);
 
   // Filters State
   const [selectedCategory, setSelectedCategory] = useState<string>(
-    searchParams.get("category") || "",
+    initialParsed.category,
   );
   const [selectedDepartment, setSelectedDepartment] = useState<string>(
-    searchParams.get("department") || "",
+    initialParsed.department,
   );
   const [selectedBrand, setSelectedBrand] = useState<string>(
-    searchParams.get("brand") || "",
+    initialParsed.brand,
   );
   const [isNewArrival, setIsNewArrival] = useState<boolean>(
-    searchParams.get("isNewArrival") === "true",
+    initialParsed.isNewArrival,
   );
   const [isBestSeller, setIsBestSeller] = useState<boolean>(
-    searchParams.get("isBestSeller") === "true",
+    initialParsed.isBestSeller,
   );
   const [priceRange, setPriceRange] = useState<string>("all");
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("featured");
+  const [committedSearch, setCommittedSearch] = useState<string>(
+    initialParsed.search,
+  );
 
-  // Inline Filter Sidebar Visibility (DEFAULT HIDDEN as requested)
+  // Inline Filter Sidebar Visibility (DEFAULT HIDDEN)
   const [isFilterSidebarOpen, setIsFilterSidebarOpen] =
     useState<boolean>(false);
 
@@ -69,16 +127,17 @@ const Shop: React.FC = () => {
 
   // Live Backend Data State (Strictly DB-only, zero mockups)
   const [productsList, setProductsList] = useState<Product[]>([]);
+  const [availableSizesList, setAvailableSizesList] = useState<string[]>([]);
   const [categoriesList, setCategoriesList] = useState<Category[]>([]);
   const [brandsList, setBrandsList] = useState<Brand[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [backendOffline, setBackendOffline] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryTrigger, setRetryTrigger] = useState<number>(0);
 
   // Quick Add Notification
   const [quickAddNotice, setQuickAddNotice] = useState<string | null>(null);
 
-  // Subcategories taxonomy list
   const departmentsList = ["MEN", "WOMEN", "ACCESSORIES"];
 
   // Fetch Categories and Brands metadata once
@@ -102,141 +161,185 @@ const Shop: React.FC = () => {
     loadMetadata();
   }, []);
 
-  // Fetch Live Products from Database via Backend API with pagination
-  const fetchProducts = async (pageToFetch: number = 1) => {
-    setIsLoading(true);
-    setBackendOffline(false);
-    setErrorMessage(null);
-
-    try {
-      const result = await ProductService.getPaginatedProducts({
-        page: pageToFetch,
-        limit: itemsPerPage,
-        category:
-          selectedCategory && selectedCategory !== "all"
-            ? selectedCategory
-            : undefined,
-        department:
-          selectedDepartment && selectedDepartment !== "all"
-            ? selectedDepartment
-            : undefined,
-        brand:
-          selectedBrand && selectedBrand !== "all" ? selectedBrand : undefined,
-        search: searchTerm.trim() ? searchTerm.trim() : undefined,
-        isNewArrival: isNewArrival ? true : undefined,
-        isBestSeller: isBestSeller ? true : undefined,
-        sort: sortBy as any,
-      });
-
-      setProductsList(result.products || []);
-      setPagination(result.pagination);
-      setCurrentPage(result.pagination.page);
-    } catch (err: any) {
-      console.error("Aurevilux Boutique API Error:", err);
-      setBackendOffline(true);
-      setErrorMessage(
-        "Unable to connect to Aurevilux server. Please try again later.",
-      );
-      setProductsList([]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Trigger fetch whenever filter selections or page changes
+  // Synchronize filter state whenever URL searchParams change (including clearing to /shop)
   useEffect(() => {
-    fetchProducts(currentPage);
-  }, [
-    selectedCategory,
-    selectedDepartment,
-    selectedBrand,
-    isNewArrival,
-    isBestSeller,
-    sortBy,
-    currentPage,
-  ]);
+    const parsed = parseShopParams(searchParams);
+    setSelectedDepartment(parsed.department);
+    setSelectedCategory(parsed.category);
+    setSelectedBrand(parsed.brand);
+    setSearchTerm(parsed.search);
+    setCommittedSearch(parsed.search);
+    setIsNewArrival(parsed.isNewArrival);
+    setIsBestSeller(parsed.isBestSeller);
+    setCurrentPage(1);
+  }, [searchParams]);
 
-  // Real-time debounced search (searches name, department, category live as user types)
+  // Helper to update URL searchParams cleanly so filters & URL stay 100% in sync
+  const updateUrlParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      const next = new URLSearchParams(searchParams);
+      // Clean legacy aliases if overriding them
+      if ("isNewArrival" in updates || "isBestSeller" in updates || "department" in updates || "category" in updates) {
+        const cat = next.get("category")?.toLowerCase();
+        if (cat === "new-arrivals" || cat === "new-in" || cat === "best-sellers" || cat === "bestsellers" || cat === "women" || cat === "men" || cat === "accessories") {
+          next.delete("category");
+        }
+        next.delete("subcategory");
+      }
+      Object.entries(updates).forEach(([key, val]) => {
+        if (!val || val === "all") {
+          next.delete(key);
+        } else {
+          next.set(key, val);
+        }
+      });
+      setCurrentPage(1);
+      setSearchParams(next);
+    },
+    [searchParams, setSearchParams],
+  );
+
+  // Real-time debounced search syncing input -> URL searchParams
   useEffect(() => {
     const timer = setTimeout(() => {
-      const activeSearch = searchParams.get("search") || "";
-      if (searchTerm.trim() !== activeSearch) {
-        const params = new URLSearchParams(searchParams);
-        if (searchTerm.trim()) {
-          params.set("search", searchTerm.trim());
+      const trimmed = searchTerm.trim();
+      const activeUrlSearch = (searchParams.get("search") || "").trim();
+      if (trimmed !== activeUrlSearch) {
+        const next = new URLSearchParams(searchParams);
+        if (trimmed) {
+          next.set("search", trimmed);
         } else {
-          params.delete("search");
+          next.delete("search");
         }
-        setSearchParams(params);
         setCurrentPage(1);
-        fetchProducts(1);
+        setCommittedSearch(trimmed);
+        setSearchParams(next);
       }
     }, 350);
 
     return () => clearTimeout(timer);
-  }, [searchTerm]);
+  }, [searchTerm, searchParams, setSearchParams]);
+
+  // Fetch Live Products from Database via Backend API with full server-side filters & AbortController
+  useEffect(() => {
+    const controller = new AbortController();
+    let isCancelled = false;
+
+    async function loadProducts() {
+      setIsLoading(true);
+      setBackendOffline(false);
+      setErrorMessage(null);
+
+      try {
+        const { minPrice, maxPrice } = mapPriceRangeToParams(priceRange);
+        const result = await ProductService.getPaginatedProducts(
+          {
+            page: currentPage,
+            limit: itemsPerPage,
+            category:
+              selectedCategory && selectedCategory !== "all"
+                ? selectedCategory
+                : undefined,
+            department:
+              selectedDepartment && selectedDepartment !== "all"
+                ? selectedDepartment
+                : undefined,
+            brand:
+              selectedBrand && selectedBrand !== "all"
+                ? selectedBrand
+                : undefined,
+            search: committedSearch ? committedSearch : undefined,
+            minPrice,
+            maxPrice,
+            size: selectedSize || undefined,
+            isNewArrival: isNewArrival ? true : undefined,
+            isBestSeller: isBestSeller ? true : undefined,
+            sort: sortBy as any,
+          },
+          controller.signal,
+        );
+
+        if (isCancelled) return;
+        setProductsList(result.products || []);
+        setPagination(result.pagination);
+        setCurrentPage(result.pagination.page);
+        if (result.availableSizes && result.availableSizes.length > 0) {
+          setAvailableSizesList(result.availableSizes);
+        } else {
+          setAvailableSizesList(
+            Array.from(
+              new Set((result.products || []).flatMap((p) => p.sizes || [])),
+            ),
+          );
+        }
+      } catch (err: any) {
+        if (
+          isCancelled ||
+          err?.name === "CanceledError" ||
+          err?.name === "AbortError" ||
+          err?.code === "ERR_CANCELED"
+        ) {
+          return;
+        }
+        console.error("Aurevilux Boutique API Error:", err);
+        setBackendOffline(true);
+        setErrorMessage(
+          "Unable to connect to Aurevilux server. Please try again later.",
+        );
+        setProductsList([]);
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadProducts();
+
+    return () => {
+      isCancelled = true;
+      controller.abort();
+    };
+  }, [
+    selectedCategory,
+    selectedDepartment,
+    selectedBrand,
+    committedSearch,
+    isNewArrival,
+    isBestSeller,
+    priceRange,
+    selectedSize,
+    sortBy,
+    currentPage,
+    retryTrigger,
+  ]);
 
   // Handle Search Input submit without page reload
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setCurrentPage(1);
-    const params = new URLSearchParams(searchParams);
-    if (searchTerm.trim()) {
-      params.set("search", searchTerm.trim());
-    } else {
-      params.delete("search");
-    }
-    setSearchParams(params);
-    fetchProducts(1);
+    const trimmed = searchTerm.trim();
+    updateUrlParams({ search: trimmed || null });
   };
 
-  // Clear Search
+  // Clear Search cleanly (no stale closure)
   const handleClearSearch = () => {
     setSearchTerm("");
-    setCurrentPage(1);
-    const params = new URLSearchParams(searchParams);
-    params.delete("search");
-    setSearchParams(params);
-    fetchProducts(1);
+    setCommittedSearch("");
+    updateUrlParams({ search: null });
   };
 
-  // Synchronize state when URL params change externally
-  useEffect(() => {
-    const department = searchParams.get("department");
-    const category =
-      searchParams.get("category") || searchParams.get("subcategory");
-    const brand = searchParams.get("brand");
-    const search = searchParams.get("search");
-    const isNewArrival = searchParams.get("isNewArrival");
-    const isBestSeller = searchParams.get("isBestSeller");
+  // Match selectedBrand case-insensitively to canonical brand name in dropdown
+  const normalizedBrandValue =
+    brandsList.find(
+      (b) => b.name.toLowerCase() === selectedBrand.toLowerCase(),
+    )?.name || selectedBrand;
 
-    if (department !== null) setSelectedDepartment(department);
-    if (category !== null) setSelectedCategory(category);
-    if (brand !== null) setSelectedBrand(brand);
-    if (search !== null) setSearchTerm(search);
-    if (isNewArrival !== null) setIsNewArrival(isNewArrival === "true");
-    if (isBestSeller !== null) setIsBestSeller(isBestSeller === "true");
-  }, [searchParams]);
+  const allSizes =
+    availableSizesList.length > 0
+      ? availableSizesList
+      : Array.from(new Set(productsList.flatMap((p) => p.sizes || [])));
 
-  // Extract all unique sizes from loaded products for side filter
-  const allSizes = Array.from(
-    new Set(productsList.flatMap((p) => p.sizes || [])),
-  );
-
-  // Client-side fine-tuning for price & size (if active)
-  const displayedProducts = productsList.filter((product) => {
-    if (priceRange !== "all") {
-      if (priceRange === "under-500" && product.price >= 500) return false;
-      if (
-        priceRange === "500-1000" &&
-        (product.price < 500 || product.price > 1000)
-      )
-        return false;
-      if (priceRange === "over-1000" && product.price <= 1000) return false;
-    }
-    if (selectedSize && !product.sizes?.includes(selectedSize)) return false;
-    return true;
-  });
+  const displayedProducts = productsList;
 
   const clearAllFilters = () => {
     setSelectedCategory("");
@@ -248,9 +351,9 @@ const Shop: React.FC = () => {
     setSelectedSize("");
     setSortBy("featured");
     setSearchTerm("");
+    setCommittedSearch("");
     setCurrentPage(1);
     setSearchParams({});
-    fetchProducts(1);
   };
 
   const handlePageChange = (newPage: number) => {
@@ -291,7 +394,13 @@ const Shop: React.FC = () => {
             <h1 className="font-serif text-3xl md:text-5xl text-white uppercase tracking-wider font-bold">
               {selectedCategory
                 ? selectedCategory.replace("-", " ")
-                : "THE ATELIER COLLECTION"}
+                : selectedDepartment
+                  ? `${selectedDepartment} COLLECTION`
+                  : isNewArrival
+                    ? "NEW ARRIVALS"
+                    : isBestSeller
+                      ? "BEST SELLERS"
+                      : "THE ATELIER COLLECTION"}
             </h1>
           </div>
 
@@ -339,22 +448,21 @@ const Shop: React.FC = () => {
 
       {/* Top Horizontal Quick Selectors Bar (Database-Driven Filters) */}
       <div className="w-full bg-[#0d0d11] p-3.5 border border-zinc-900 rounded-xl flex flex-wrap items-center justify-between gap-3 shadow-lg">
-        {/* Left Side: Dynamic Selectors */}
+        {/* Left Side: Dynamic Selectors & Priority Toggles */}
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          {/* 1. Department Selector (From DB categoriesList) */}
+          {/* 1. Department Selector */}
           <div className="relative">
             <select
               value={selectedDepartment}
-              onChange={(e) => {
-                setSelectedDepartment(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) =>
+                updateUrlParams({ department: e.target.value || null })
+              }
               className="bg-[#16161b] text-zinc-200 border border-zinc-800 hover:border-brand-gold px-3 py-1.5 pr-7 rounded-lg text-xs outline-none cursor-pointer appearance-none tracking-wider transition-colors"
             >
               <option value="">ALL DEPARTMENTS</option>
-              {departmentsList.map((category) => (
-                <option key={category} value={category}>
-                  {category.toUpperCase()}
+              {departmentsList.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept.toUpperCase()}
                 </option>
               ))}
             </select>
@@ -365,16 +473,15 @@ const Shop: React.FC = () => {
           <div className="relative">
             <select
               value={selectedCategory}
-              onChange={(e) => {
-                setSelectedCategory(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) =>
+                updateUrlParams({ category: e.target.value || null })
+              }
               className="bg-[#16161b] text-zinc-200 border border-zinc-800 hover:border-brand-gold px-3 py-1.5 pr-7 rounded-lg text-xs outline-none cursor-pointer appearance-none tracking-wider transition-colors"
             >
               <option value="">ALL CATEGORIES</option>
               {(categoriesList.length > 0
                 ? categoriesList.map((c) => ({
-                  id: c.slug || c.id || (c as any)._id,
+                  id: (c.slug || c.id || (c as any)._id || "").toLowerCase(),
                   name: (
                     c.title ||
                     (c as any).name ||
@@ -402,26 +509,28 @@ const Shop: React.FC = () => {
             <ChevronDown className="w-3 h-3 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          {/* 3. Maison / Brand Selector (From DB brandsList) */}
+          {/* 3. Maison / Brand Selector */}
           <div className="relative">
             <select
-              value={selectedBrand}
-              onChange={(e) => {
-                setSelectedBrand(e.target.value);
-                setCurrentPage(1);
-              }}
+              value={normalizedBrandValue}
+              onChange={(e) =>
+                updateUrlParams({ brand: e.target.value || null })
+              }
               className="bg-[#16161b] text-zinc-200 border border-zinc-800 hover:border-brand-gold px-3 py-1.5 pr-7 rounded-lg text-xs outline-none cursor-pointer appearance-none tracking-wider transition-colors"
             >
               <option value="">ALL MAISONS</option>
               {(brandsList.length > 0
                 ? brandsList.map((b) => b.name)
                 : [
+                  "Burberry",
                   "Calvin Klein",
+                  "Cartier",
+                  "Chanel",
                   "Gucci",
-                  "Zara",
-                  "Nike",
+                  "Hermès",
+                  "Saint Laurent",
                   "Tommy Hilfiger",
-                  "Levi's",
+                  "Zara",
                 ]
               ).map((brandName) => (
                 <option key={brandName} value={brandName}>
@@ -436,7 +545,10 @@ const Shop: React.FC = () => {
           <div className="relative">
             <select
               value={priceRange}
-              onChange={(e) => setPriceRange(e.target.value)}
+              onChange={(e) => {
+                setPriceRange(e.target.value);
+                setCurrentPage(1);
+              }}
               className="bg-[#16161b] text-zinc-200 border border-zinc-800 hover:border-brand-gold px-3 py-1.5 pr-7 rounded-lg text-xs outline-none cursor-pointer appearance-none tracking-wider transition-colors"
             >
               <option value="all">ALL PRICES</option>
@@ -447,13 +559,49 @@ const Shop: React.FC = () => {
             <ChevronDown className="w-3 h-3 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          {/* 5. Filter Toggle Button (Default Hidden, Click to Expand detailed sidebar) */}
+          {/* 5. Priority Collection Quick Pills (New Arrivals & Best Sellers) */}
+          <button
+            type="button"
+            onClick={() =>
+              updateUrlParams({
+                isNewArrival: isNewArrival ? null : "true",
+              })
+            }
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wider transition-all border ${
+              isNewArrival
+                ? "bg-brand-gold text-black border-brand-gold shadow-md shadow-brand-gold/20"
+                : "bg-[#16161b] text-zinc-300 border-zinc-800 hover:border-brand-gold/60 hover:text-brand-gold"
+            }`}
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>NEW ARRIVALS</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              updateUrlParams({
+                isBestSeller: isBestSeller ? null : "true",
+              })
+            }
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wider transition-all border ${
+              isBestSeller
+                ? "bg-brand-burgundy text-white border-brand-burgundy shadow-md shadow-brand-burgundy/30"
+                : "bg-[#16161b] text-zinc-300 border-zinc-800 hover:border-brand-gold/60 hover:text-brand-gold"
+            }`}
+          >
+            <Award className="w-3 h-3" />
+            <span>BEST SELLERS</span>
+          </button>
+
+          {/* 6. Filter Toggle Button */}
           <button
             onClick={() => setIsFilterSidebarOpen(!isFilterSidebarOpen)}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wider transition-all ${isFilterSidebarOpen
-              ? "bg-brand-gold text-black border border-brand-gold"
-              : "bg-[#16161b] text-zinc-300 border border-zinc-800 hover:border-zinc-700"
-              }`}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wider transition-all ${
+              isFilterSidebarOpen
+                ? "bg-brand-gold text-black border border-brand-gold"
+                : "bg-[#16161b] text-zinc-300 border border-zinc-800 hover:border-zinc-700"
+            }`}
             aria-label="Toggle Extended Filter Menu"
           >
             <SlidersHorizontal className="w-3 h-3" />
@@ -483,7 +631,9 @@ const Shop: React.FC = () => {
               }}
               className="bg-[#16161b] text-white text-xs font-semibold tracking-wider outline-none cursor-pointer border border-zinc-800 hover:border-brand-gold rounded-lg px-3 py-1.5 pr-7 appearance-none transition-colors"
             >
-              <option value="featured">FEATURED</option>
+              <option value="featured">FEATURED (NEW &amp; BEST)</option>
+              <option value="newest">NEW ARRIVALS FIRST</option>
+              <option value="best-sellers">BEST SELLERS FIRST</option>
               <option value="price-low-high">PRICE: LOW &rarr; HIGH</option>
               <option value="price-high-low">PRICE: HIGH &rarr; LOW</option>
               <option value="rating">TOP RATED</option>
@@ -508,12 +658,7 @@ const Shop: React.FC = () => {
               <span className="bg-[#111116] border border-brand-gold/40 text-brand-gold px-2.5 py-1 rounded flex items-center gap-1.5 uppercase">
                 <span>Collection: NEW ARRIVALS</span>
                 <button
-                  onClick={() => {
-                    setIsNewArrival(false);
-                    const p = new URLSearchParams(searchParams);
-                    p.delete("isNewArrival");
-                    setSearchParams(p);
-                  }}
+                  onClick={() => updateUrlParams({ isNewArrival: null })}
                 >
                   <X className="w-3 h-3 text-brand-gold/60 hover:text-white" />
                 </button>
@@ -523,12 +668,7 @@ const Shop: React.FC = () => {
               <span className="bg-[#111116] border border-brand-gold/40 text-brand-gold px-2.5 py-1 rounded flex items-center gap-1.5 uppercase">
                 <span>Collection: BEST SELLERS</span>
                 <button
-                  onClick={() => {
-                    setIsBestSeller(false);
-                    const p = new URLSearchParams(searchParams);
-                    p.delete("isBestSeller");
-                    setSearchParams(p);
-                  }}
+                  onClick={() => updateUrlParams({ isBestSeller: null })}
                 >
                   <X className="w-3 h-3 text-brand-gold/60 hover:text-white" />
                 </button>
@@ -537,7 +677,7 @@ const Shop: React.FC = () => {
             {selectedDepartment && (
               <span className="bg-[#111116] border border-brand-gold/40 text-brand-gold px-2.5 py-1 rounded flex items-center gap-1.5 uppercase">
                 <span>Department: {selectedDepartment}</span>
-                <button onClick={() => setSelectedDepartment("")}>
+                <button onClick={() => updateUrlParams({ department: null })}>
                   <X className="w-3 h-3 text-brand-gold/60 hover:text-white" />
                 </button>
               </span>
@@ -545,7 +685,7 @@ const Shop: React.FC = () => {
             {selectedCategory && (
               <span className="bg-[#111116] border border-zinc-800 px-2.5 py-1 rounded flex items-center gap-1.5 uppercase text-zinc-300">
                 <span>Category: {selectedCategory}</span>
-                <button onClick={() => setSelectedCategory("")}>
+                <button onClick={() => updateUrlParams({ category: null })}>
                   <X className="w-3 h-3 text-zinc-500 hover:text-white" />
                 </button>
               </span>
@@ -553,7 +693,7 @@ const Shop: React.FC = () => {
             {selectedBrand && (
               <span className="bg-[#111116] border border-zinc-800 px-2.5 py-1 rounded flex items-center gap-1.5 uppercase text-zinc-300">
                 <span>Maison: {selectedBrand}</span>
-                <button onClick={() => setSelectedBrand("")}>
+                <button onClick={() => updateUrlParams({ brand: null })}>
                   <X className="w-3 h-3 text-zinc-500 hover:text-white" />
                 </button>
               </span>
@@ -561,7 +701,12 @@ const Shop: React.FC = () => {
             {priceRange !== "all" && (
               <span className="bg-[#111116] border border-zinc-800 px-2.5 py-1 rounded flex items-center gap-1.5 uppercase text-zinc-300">
                 <span>Price: {priceRange}</span>
-                <button onClick={() => setPriceRange("all")}>
+                <button
+                  onClick={() => {
+                    setPriceRange("all");
+                    setCurrentPage(1);
+                  }}
+                >
                   <X className="w-3 h-3 text-zinc-500 hover:text-white" />
                 </button>
               </span>
@@ -569,7 +714,12 @@ const Shop: React.FC = () => {
             {selectedSize && (
               <span className="bg-[#111116] border border-zinc-800 px-2.5 py-1 rounded flex items-center gap-1.5 uppercase text-zinc-300">
                 <span>Size: {selectedSize}</span>
-                <button onClick={() => setSelectedSize("")}>
+                <button
+                  onClick={() => {
+                    setSelectedSize("");
+                    setCurrentPage(1);
+                  }}
+                >
                   <X className="w-3 h-3 text-zinc-500 hover:text-white" />
                 </button>
               </span>
@@ -600,7 +750,7 @@ const Shop: React.FC = () => {
           </div>
           <div className="pt-2">
             <button
-              onClick={() => fetchProducts(1)}
+              onClick={() => setRetryTrigger((prev) => prev + 1)}
               disabled={isLoading}
               className="inline-flex items-center space-x-2 px-6 py-2.5 bg-brand-burgundy hover:bg-brand-burgundyHover text-white rounded text-xs font-semibold tracking-widest transition-all disabled:opacity-50"
             >
@@ -641,9 +791,10 @@ const Shop: React.FC = () => {
                     {allSizes.map((s) => (
                       <button
                         key={s}
-                        onClick={() =>
-                          setSelectedSize(selectedSize === s ? "" : s)
-                        }
+                        onClick={() => {
+                          setSelectedSize(selectedSize === s ? "" : s);
+                          setCurrentPage(1);
+                        }}
                         className={`text-xs px-2.5 py-1 rounded border transition-colors ${selectedSize === s
                           ? "border-brand-gold text-brand-gold bg-brand-gold/10 font-bold"
                           : "border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700"
@@ -670,7 +821,10 @@ const Shop: React.FC = () => {
                   ].map((p) => (
                     <button
                       key={p.value}
-                      onClick={() => setPriceRange(p.value)}
+                      onClick={() => {
+                        setPriceRange(p.value);
+                        setCurrentPage(1);
+                      }}
                       className={`text-left py-1 px-2 rounded text-xs transition-colors flex items-center justify-between ${priceRange === p.value
                         ? "bg-brand-gold/10 text-brand-gold font-bold"
                         : "text-zinc-400 hover:text-white"
@@ -762,7 +916,7 @@ const Shop: React.FC = () => {
                   const displayImg =
                     product.images && product.images.length > 0
                       ? product.images[0]
-                      : "/images/products/placeholder.jpeg";
+                      : "";
 
                   return (
                     <div
@@ -771,13 +925,22 @@ const Shop: React.FC = () => {
                     >
                       {/* Product Image */}
                       <div className="relative aspect-[4/5] overflow-hidden bg-black rounded-lg mb-3">
-                        <Link to={`/product/${product.slug || productId}`}>
-                          <img
-                            src={displayImg}
-                            alt={product.name}
-                            className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                            loading="lazy"
-                          />
+                        <Link to={`/product/${product.slug || productId}`} className="block w-full h-full">
+                          {displayImg ? (
+                            <img
+                              src={displayImg}
+                              alt={product.name}
+                              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center bg-[#0a0a0d] text-zinc-600 p-4 text-center">
+                              <ShoppingBag className="w-8 h-8 mb-2 stroke-[1.2] text-zinc-700" />
+                              <span className="text-[10px] font-serif uppercase tracking-widest text-zinc-500">
+                                {product.brand || "Aurevilux"}
+                              </span>
+                            </div>
+                          )}
                         </Link>
                         <button
                           onClick={() => toggleWishlist(product)}
@@ -789,10 +952,19 @@ const Shop: React.FC = () => {
                               }`}
                           />
                         </button>
-                        {product.isNewArrival && (
-                          <span className="absolute top-2.5 left-2.5 bg-brand-gold text-black text-[8px] font-bold tracking-widest px-2 py-0.5 rounded uppercase">
-                            NEW
-                          </span>
+                        {(product.isNewArrival || product.isBestSeller) && (
+                          <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10 pointer-events-none">
+                            {product.isNewArrival && (
+                              <span className="bg-brand-gold text-black text-[8px] font-bold tracking-widest px-2 py-0.5 rounded uppercase shadow">
+                                NEW
+                              </span>
+                            )}
+                            {product.isBestSeller && (
+                              <span className="bg-brand-burgundy/95 border border-brand-gold/40 text-white text-[8px] font-bold tracking-widest px-2 py-0.5 rounded uppercase shadow">
+                                BEST SELLER
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
 

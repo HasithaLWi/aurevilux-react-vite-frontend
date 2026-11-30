@@ -126,7 +126,7 @@ const Footer = () => {
           <ul className="space-y-2 text-xs font-light">
             <li>
               <Link
-                to="/shop?category=evening-gowns"
+                to="/shop?category=gowns"
                 className="hover:text-brand-gold transition-colors"
               >
                 Evening Wear
@@ -134,7 +134,7 @@ const Footer = () => {
             </li>
             <li>
               <Link
-                to="/shop?category=haute-couture"
+                to="/shop?isBestSeller=true"
                 className="hover:text-brand-gold transition-colors"
               >
                 Haute Couture
@@ -142,7 +142,7 @@ const Footer = () => {
             </li>
             <li>
               <Link
-                to="/shop?category=leather-goods"
+                to="/shop?department=ACCESSORIES"
                 className="hover:text-brand-gold transition-colors"
               >
                 Leather &amp; Accessories

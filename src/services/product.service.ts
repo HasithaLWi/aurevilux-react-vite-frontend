@@ -7,7 +7,18 @@ export interface ProductFilterParams {
   subcategory?: string;
   brand?: string;
   search?: string;
-  sort?: "featured" | "price-asc" | "price-desc" | "newest" | "rating";
+  minPrice?: number;
+  maxPrice?: number;
+  size?: string;
+  sort?:
+    | "featured"
+    | "newest"
+    | "best-sellers"
+    | "price-low-high"
+    | "price-high-low"
+    | "price-asc"
+    | "price-desc"
+    | "rating";
   limit?: number;
   page?: number;
   inStock?: boolean;
@@ -26,11 +37,15 @@ export interface PaginationInfo {
 export interface ProductsFetchResult {
   products: Product[];
   pagination: PaginationInfo;
+  availableSizes?: string[];
 }
 
 export const ProductService = {
   // Get products with pagination metadata
-  getPaginatedProducts: async (params?: ProductFilterParams & { q?: string }): Promise<ProductsFetchResult> => {
+  getPaginatedProducts: async (
+    params?: ProductFilterParams & { q?: string },
+    signal?: AbortSignal,
+  ): Promise<ProductsFetchResult> => {
     const queryParams = {
       ...params,
       q: params?.search || params?.q,
@@ -39,7 +54,8 @@ export const ProductService = {
       message: string;
       data: Product[];
       pagination?: PaginationInfo;
-    }>("/products", { params: queryParams });
+      meta?: { availableSizes?: string[] };
+    }>("/products", { params: queryParams, signal });
 
     return {
       products: data.data || [],
@@ -49,6 +65,7 @@ export const ProductService = {
         total: data.data?.length || 0,
         totalPages: Math.ceil((data.data?.length || 0) / (params?.limit || 12)) || 1,
       },
+      availableSizes: data.meta?.availableSizes,
     };
   },
 

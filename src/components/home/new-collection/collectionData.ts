@@ -29,7 +29,7 @@ export const COLLECTION_SCENES: CollectionSceneData[] = [
     description:
       "Sharp shoulder tailoring meets fluid cape architecture. Modern power dressing elevated through bespoke Parisian craftsmanship.",
     ctaText: "DISCOVER SILHOUETTES",
-    ctaLink: "/shop?category=all",
+    ctaLink: "/shop",
     backgroundImage: "/images/newcollection/new-collection-MODERN- SILHOUETTES.webp",
     modelImage: "/images/newcollection/new-collection-MODERN-SILHOUETTES-background-removed.png",
     thumbnail: "/images/newcollection/new-collection-MODERN- SILHOUETTES.webp",
@@ -46,7 +46,7 @@ export const COLLECTION_SCENES: CollectionSceneData[] = [
     description:
       "Sensorial velvet draping and sculptural nocturnal cuts designed for gala entrances, private soirees, and commanding twilight poise.",
     ctaText: "EXPLORE EVENING",
-    ctaLink: "/shop?category=women",
+    ctaLink: "/shop?department=WOMEN",
     backgroundImage: "/images/newcollection/new-collection-THE-EVENING-EDIT.webp",
     modelImage: "/images/newcollection/new-collection-THE-EVENING-EDIT-background-removed.png",
     thumbnail: "/images/newcollection/new-collection-THE-EVENING-EDIT.webp",
@@ -63,7 +63,7 @@ export const COLLECTION_SCENES: CollectionSceneData[] = [
     description:
       "Explore the essence of timeless craftsmanship and modern silhouettes. A journey through structural elegance, rich textures, and avant-garde design for the refined wardrobe.",
     ctaText: "SHOP COLLECTION",
-    ctaLink: "/shop?category=new-arrivals",
+    ctaLink: "/shop?isNewArrival=true",
     backgroundImage: "/images/newcollection/new-collection-AUTUMN-COLLECTION.webp",
     modelImage: "/images/newcollection/new-collection-AUTUMN-COLLECTION-background-removed.png",
     thumbnail: "/images/newcollection/new-collection-AUTUMN-COLLECTION.webp",
@@ -80,7 +80,7 @@ export const COLLECTION_SCENES: CollectionSceneData[] = [
     description:
       "Sculpted leather handbags, hand-poured metallic hardware, and architectural jewelry designed to complete the modern haute silhouette.",
     ctaText: "VIEW ACCESSORIES",
-    ctaLink: "/shop?category=accessories",
+    ctaLink: "/shop?department=ACCESSORIES",
     backgroundImage: "/images/newcollection/new-collection-ACCESSORIES-EDIT.webp",
     modelImage: "/images/newcollection/new-collection-ACCESSORIES-EDIT-background-removed.png",
     thumbnail: "/images/newcollection/new-collection-ACCESSORIES-EDIT.webp",
@@ -97,7 +97,7 @@ export const COLLECTION_SCENES: CollectionSceneData[] = [
     description:
       "First access to limited-edition runway drops, hand-loomed cashmere outerwear, and newly unveiled high-couture releases.",
     ctaText: "SHOP NEW ARRIVALS",
-    ctaLink: "/shop?category=new-arrivals",
+    ctaLink: "/shop?isNewArrival=true",
     backgroundImage: "/images/newcollection/new-collection-NEW-ARRIVALS.webp",
     modelImage: "/images/newcollection/new-collection-NEW-ARRIVALS-background-removed.png",
     thumbnail: "/images/newcollection/new-collection-NEW-ARRIVALS.webp",

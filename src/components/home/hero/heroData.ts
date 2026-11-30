@@ -37,7 +37,7 @@ export const HERO_SLIDES: HeroSlideData[] = [
     description:
       "Discover contemporary silhouettes crafted for confidence, elegance, and effortless sophistication. Architectural lines tailored with Parisian craftsmanship.",
     ctaText: "EXPLORE COLLECTION",
-    ctaLink: "/shop?category=all",
+    ctaLink: "/shop",
     secondaryCtaText: "VIEW LOOKBOOK",
     secondaryCtaLink: "#lookbook",
     // backgroundImage: "/images/home/hero/hero_section_image-new.webp",
@@ -64,7 +64,7 @@ export const HERO_SLIDES: HeroSlideData[] = [
     description:
       "Sharp shoulder tailoring meets fluid cape architecture. Modern power dressing elevated through bespoke atelier artistry.",
     ctaText: "SHOP SILHOUETTES",
-    ctaLink: "/shop?category=all",
+    ctaLink: "/shop",
     secondaryCtaText: "VIEW LOOKBOOK",
     secondaryCtaLink: "#lookbook",
     backgroundImage: "/images/newcollection/new-collection-MODERN- SILHOUETTES.webp",
@@ -89,7 +89,7 @@ export const HERO_SLIDES: HeroSlideData[] = [
     description:
       "Sensorial velvet draping and structured eveningwear designed for commanding gala entrances, private soirees, and twilight poise.",
     ctaText: "DISCOVER EVENING",
-    ctaLink: "/shop?category=women",
+    ctaLink: "/shop?department=WOMEN",
     secondaryCtaText: "VIEW LOOKBOOK",
     secondaryCtaLink: "#lookbook",
     backgroundImage: "/images/newcollection/new-collection-THE-EVENING-EDIT.webp",
@@ -114,7 +114,7 @@ export const HERO_SLIDES: HeroSlideData[] = [
     description:
       "A journey through structural elegance, rich textures, and avant-garde design for the refined haute couture wardrobe.",
     ctaText: "SHOP COLLECTION",
-    ctaLink: "/shop?category=new-arrivals",
+    ctaLink: "/shop?isNewArrival=true",
     secondaryCtaText: "VIEW LOOKBOOK",
     secondaryCtaLink: "#lookbook",
     backgroundImage: "/images/newcollection/new-collection-AUTUMN-COLLECTION.webp",
