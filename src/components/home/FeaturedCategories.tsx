@@ -22,7 +22,7 @@ const FeaturedCategories: React.FC = () => {
       id: "women",
       title: "WOMEN",
       description: "The Modern Silhouette. Elegant designs for the new season.",
-      image: "/images/fashion_models/featured_categories_women.jpeg",
+      image: "/images/fashion_models/featured_categories_women_optimized_q85.webp",
       link: "/shop?category=women",
       buttonText: "EXPLORE WOMEN",
     },
@@ -124,15 +124,14 @@ const FeaturedCategories: React.FC = () => {
               <div
                 key={category.id}
                 data-category-card
-                className={`group relative w-full aspect-[4/3] lg:aspect-[1.4/1] overflow-hidden rounded bg-brand-dark border border-zinc-800/30 ${
-                  isOffsetDown
+                className={`group relative w-full aspect-[4/3] lg:aspect-[1.4/1] overflow-hidden rounded bg-brand-dark border border-zinc-800/30 ${isOffsetDown
                     ? "lg:mt-16"
                     : isOffsetUp
                       ? "lg:-mt-8"
                       : isOffsetLower
                         ? "lg:mt-8"
                         : ""
-                }`}
+                  }`}
               >
                 <img
                   src={category.image}
